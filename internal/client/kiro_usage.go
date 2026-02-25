@@ -122,8 +122,9 @@ func PrintKiroUsageTable(accounts []KiroAccountUsage) {
 	}
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "Account\tSubscription\tUsed / Total\tRemaining\tUsage%\tReset In\tStatus")
+	fmt.Fprintln(w, "Account\tFile\tSubscription\tUsed / Total\tRemaining\tUsage%\tReset In\tStatus")
 	fmt.Fprintln(w, strings.Repeat("\u2500", 14)+"\t"+
+		strings.Repeat("\u2500", 20)+"\t"+
 		strings.Repeat("\u2500", 14)+"\t"+
 		strings.Repeat("\u2500", 18)+"\t"+
 		strings.Repeat("\u2500", 11)+"\t"+
@@ -136,7 +137,7 @@ func PrintKiroUsageTable(accounts []KiroAccountUsage) {
 	for _, a := range accounts {
 		if a.Error != "" {
 			name := displayName(a)
-			fmt.Fprintf(w, "%s\t\t\t\t\t\t%s\n", name, red("ERR: "+a.Error))
+			fmt.Fprintf(w, "%s\t%s\t\t\t\t\t\t%s\n", name, a.Name, red("ERR: "+a.Error))
 			continue
 		}
 
@@ -175,8 +176,8 @@ func PrintKiroUsageTable(accounts []KiroAccountUsage) {
 			healthy++
 		}
 
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			name, sub, usedTotal, remaining, pct, resetIn, status)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			name, a.Name, sub, usedTotal, remaining, pct, resetIn, status)
 	}
 	w.Flush()
 
