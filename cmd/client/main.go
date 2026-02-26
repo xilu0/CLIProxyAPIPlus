@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/router-for-me/CLIProxyAPI/v6/internal/client"
 	"github.com/spf13/cobra"
@@ -35,6 +39,7 @@ func init() {
 	rootCmd.AddCommand(kiroUsageCmd)
 	rootCmd.AddCommand(uploadKiroCmd)
 	rootCmd.AddCommand(authHealthCmd)
+	rootCmd.AddCommand(kiroshopReplaceCmd)
 }
 
 // resolveConfig loads saved config and applies flag overrides.
@@ -331,4 +336,124 @@ By default checks antigravity accounts. Use --provider to filter by provider typ
 func init() {
 	authHealthCmd.Flags().StringVarP(&authHealthProviderFlag, "provider", "p", "antigravity", `Provider filter (e.g. antigravity, gemini, claude, codex, kiro). Use "" for all`)
 	authHealthCmd.Flags().BoolVar(&authHealthJSONFlag, "json", false, "Output as JSON")
+}
+
+// --- kiroshop-replace command ---
+
+var (
+	kiroshopOrderFlag    int
+	kiroshopDeliveryFlag int
+	kiroshopEmailFlag    string
+	kiroshopPasswordFlag string
+	kiroshopIntervalFlag time.Duration
+	kiroshopProductFlag  int
+	kiroshopCheckBanFlag bool
+)
+
+var kiroshopReplaceCmd = &cobra.Command{
+	Use:   "kiroshop-replace",
+	Short: "Monitor KiroShop stock and auto-replace banned accounts",
+	Long: `Monitor KiroShop inventory and automatically replace banned accounts
+for a specified order delivery batch when stock becomes available.
+
+Credentials are resolved in order: CLI flags → environment variables
+(KIROSHOP_EMAIL, KIROSHOP_PASSWORD) → interactive prompt.
+
+The command polls the product inventory at a configurable interval and
+triggers batch replacement as soon as stock is detected.`,
+	Example: `  # Basic usage
+  cpa-client kiroshop-replace --order 1365 --delivery 1198 --email user@example.com --password pass
+
+  # Using environment variables
+  export KIROSHOP_EMAIL=user@example.com
+  export KIROSHOP_PASSWORD=pass
+  cpa-client kiroshop-replace --order 1365 --delivery 1198
+
+  # With ban check and custom interval
+  cpa-client kiroshop-replace --order 1365 --delivery 1198 --check-ban --interval 10s
+
+  # Interactive password prompt
+  cpa-client kiroshop-replace --order 1365 --delivery 1198 --email user@example.com`,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if kiroshopOrderFlag == 0 {
+			return fmt.Errorf("--order is required")
+		}
+		if kiroshopDeliveryFlag == 0 {
+			return fmt.Errorf("--delivery is required")
+		}
+
+		email, password, err := client.ResolveKiroShopCredentials(kiroshopEmailFlag, kiroshopPasswordFlag)
+		if err != nil {
+			return fmt.Errorf("resolving credentials: %w", err)
+		}
+
+		ksClient := client.NewKiroShopClient(email, password)
+
+		// Login
+		fmt.Fprintf(os.Stderr, "[%s] Logging in as %s...\n",
+			time.Now().Format("2006-01-02 15:04:05"), email)
+		if err := ksClient.Login(); err != nil {
+			return fmt.Errorf("login failed: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "[%s] Logged in successfully\n",
+			time.Now().Format("2006-01-02 15:04:05"))
+
+		// Fetch order to get product_id
+		order, err := ksClient.GetOrder(kiroshopOrderFlag)
+		if err != nil {
+			return fmt.Errorf("fetching order: %w", err)
+		}
+
+		productID := kiroshopProductFlag
+		if productID == 0 {
+			productID = order.ProductID
+		}
+		fmt.Fprintf(os.Stderr, "[%s] Order %d: product_id=%d (%s)\n",
+			time.Now().Format("2006-01-02 15:04:05"),
+			order.ID, productID, order.ProductName)
+
+		// Optional ban check
+		if kiroshopCheckBanFlag {
+			fmt.Fprintf(os.Stderr, "[%s] Checking ban status for delivery %d...\n",
+				time.Now().Format("2006-01-02 15:04:05"), kiroshopDeliveryFlag)
+			banResp, err := ksClient.CheckBan(kiroshopOrderFlag, kiroshopDeliveryFlag)
+			if err != nil {
+				return fmt.Errorf("ban check failed: %w", err)
+			}
+			client.PrintBanCheckResults(banResp.Results)
+
+			// If no banned accounts, exit early
+			hasBanned := false
+			for _, r := range banResp.Results {
+				if r.Banned {
+					hasBanned = true
+					break
+				}
+			}
+			if !hasBanned {
+				fmt.Fprintf(os.Stderr, "[%s] No banned accounts found in delivery %d. No replacement needed.\n",
+					time.Now().Format("2006-01-02 15:04:05"), kiroshopDeliveryFlag)
+				return nil
+			}
+		}
+
+		// Setup signal handling
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+
+		fmt.Fprintf(os.Stderr, "[%s] Monitoring stock for product %d, polling every %s...\n",
+			time.Now().Format("2006-01-02 15:04:05"), productID, kiroshopIntervalFlag)
+
+		return client.RunKiroShopPollingLoop(ctx, ksClient, kiroshopOrderFlag, kiroshopDeliveryFlag, productID, kiroshopIntervalFlag)
+	},
+}
+
+func init() {
+	kiroshopReplaceCmd.Flags().IntVar(&kiroshopOrderFlag, "order", 0, "Order ID (required)")
+	kiroshopReplaceCmd.Flags().IntVar(&kiroshopDeliveryFlag, "delivery", 0, "Delivery batch ID (required)")
+	kiroshopReplaceCmd.Flags().StringVar(&kiroshopEmailFlag, "email", "", "KiroShop login email (or KIROSHOP_EMAIL env var)")
+	kiroshopReplaceCmd.Flags().StringVar(&kiroshopPasswordFlag, "password", "", "KiroShop login password (or KIROSHOP_PASSWORD env var)")
+	kiroshopReplaceCmd.Flags().DurationVar(&kiroshopIntervalFlag, "interval", 30*time.Second, "Polling interval (e.g. 10s, 1m)")
+	kiroshopReplaceCmd.Flags().IntVar(&kiroshopProductFlag, "product-id", 0, "Product ID to monitor (default: auto-detect from order)")
+	kiroshopReplaceCmd.Flags().BoolVar(&kiroshopCheckBanFlag, "check-ban", false, "Check ban status before monitoring")
 }
