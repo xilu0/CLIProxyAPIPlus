@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	kiroshopBaseURL       = "https://kiroshop.xyz"
-	kiroshopUserAgent     = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36"
-	kiroshopTokenBuffer   = 300 // re-auth 5 minutes before expiry
+	kiroshopBaseURL        = "https://kiroshop.xyz"
+	kiroshopUserAgent      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36"
+	kiroshopTokenBuffer    = 300 // re-auth 5 minutes before expiry
 	kiroshopRequestTimeout = 30 * time.Second
 )
 
@@ -32,9 +32,9 @@ type KiroShopLoginRequest struct {
 
 // KiroShopLoginResponse is the login response.
 type KiroShopLoginResponse struct {
-	Success bool           `json:"success"`
-	Token   string         `json:"token"`
-	User    KiroShopUser   `json:"user"`
+	Success bool         `json:"success"`
+	Token   string       `json:"token"`
+	User    KiroShopUser `json:"user"`
 }
 
 // KiroShopUser represents an authenticated user.
@@ -45,15 +45,15 @@ type KiroShopUser struct {
 
 // KiroShopProduct represents a product in the inventory.
 type KiroShopProduct struct {
-	ID             int                      `json:"id"`
-	Name           string                   `json:"name"`
-	QuotaType      string                   `json:"quota_type"`
-	Price          float64                  `json:"price"`
-	Stock          int                      `json:"stock"`
-	Sold           int                      `json:"sold"`
-	WarrantyHours  int                      `json:"warranty_hours"`
-	Enabled        int                      `json:"enabled"`
-	WholesaleRules []KiroShopWholesaleRule  `json:"wholesale_rules"`
+	ID             int                     `json:"id"`
+	Name           string                  `json:"name"`
+	QuotaType      string                  `json:"quota_type"`
+	Price          float64                 `json:"price"`
+	Stock          int                     `json:"stock"`
+	Sold           int                     `json:"sold"`
+	WarrantyHours  int                     `json:"warranty_hours"`
+	Enabled        int                     `json:"enabled"`
+	WholesaleRules []KiroShopWholesaleRule `json:"wholesale_rules"`
 }
 
 // KiroShopWholesaleRule represents a volume discount rule.
@@ -64,25 +64,51 @@ type KiroShopWholesaleRule struct {
 
 // KiroShopOrder represents an order with deliveries.
 type KiroShopOrder struct {
-	ID              int                  `json:"id"`
-	OrderNo         string               `json:"order_no"`
-	UserID          int                  `json:"user_id"`
-	ProductID       int                  `json:"product_id"`
-	Quantity        int                  `json:"quantity"`
-	DeliveredCount  int                  `json:"delivered_count"`
-	TotalPrice      float64              `json:"total_price"`
-	Status          string               `json:"status"`
-	ProductName     string               `json:"product_name"`
-	QuotaType       string               `json:"quota_type"`
-	WarrantyHours   int                  `json:"warranty_hours"`
-	Deliveries      []KiroShopDelivery   `json:"deliveries"`
+	ID             int                `json:"id"`
+	OrderNo        string             `json:"order_no"`
+	UserID         int                `json:"user_id"`
+	ProductID      int                `json:"product_id"`
+	Quantity       int                `json:"quantity"`
+	DeliveredCount int                `json:"delivered_count"`
+	TotalPrice     float64            `json:"total_price"`
+	Status         string             `json:"status"`
+	ProductName    string             `json:"product_name"`
+	QuotaType      string             `json:"quota_type"`
+	WarrantyHours  int                `json:"warranty_hours"`
+	Deliveries     []KiroShopDelivery `json:"deliveries"`
 }
 
 // KiroShopDelivery represents a delivery batch.
 type KiroShopDelivery struct {
-	ID         int   `json:"id"`
-	OrderID    int   `json:"order_id"`
-	AccountIDs []int `json:"account_ids"`
+	ID          int                       `json:"id"`
+	OrderID     int                       `json:"order_id"`
+	AccountIDs  []int                     `json:"account_ids"`
+	AccountData []KiroShopDeliveryAccount `json:"account_data"`
+}
+
+// KiroShopDeliveryAccount holds account data embedded in a delivery response.
+type KiroShopDeliveryAccount struct {
+	ID              int    `json:"id"`
+	Email           string `json:"email"`
+	RefreshToken    string `json:"refresh_token"`
+	ClientID        string `json:"client_id"`
+	ClientSecret    string `json:"client_secret"`
+	Region          string `json:"region"`
+	SubscriptionURL string `json:"subscription_url"`
+}
+
+// ToAccountDetail converts a delivery account to KiroShopAccountDetail.
+func (a *KiroShopDeliveryAccount) ToAccountDetail() *KiroShopAccountDetail {
+	return &KiroShopAccountDetail{
+		AccountID:    a.ID,
+		Email:        a.Email,
+		RefreshToken: a.RefreshToken,
+		ClientID:     a.ClientID,
+		ClientSecret: a.ClientSecret,
+		Region:       a.Region,
+		StartURL:     a.SubscriptionURL,
+		Provider:     "idc",
+	}
 }
 
 // KiroShopBatchReplaceRequest is the batch-replace request body.
@@ -97,8 +123,8 @@ type KiroShopErrorResponse struct {
 
 // KiroShopCheckBanResponse is the check-ban response.
 type KiroShopCheckBanResponse struct {
-	Success bool                   `json:"success"`
-	Results []KiroShopBanResult    `json:"results"`
+	Success bool                `json:"success"`
+	Results []KiroShopBanResult `json:"results"`
 }
 
 // KiroShopBanResult represents the ban status of a single account.
@@ -110,6 +136,35 @@ type KiroShopBanResult struct {
 	Detail          string `json:"detail"`
 	AccountID       int    `json:"account_id"`
 	SubscriptionURL string `json:"subscription_url"`
+}
+
+// KiroShopAccountDetail holds credential data for a single account fetched from KiroShop.
+type KiroShopAccountDetail struct {
+	AccountID    int    `json:"account_id"`
+	Email        string `json:"email"`
+	RefreshToken string `json:"refresh_token"`
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+	Region       string `json:"region"`
+	StartURL     string `json:"start_url"`
+	Provider     string `json:"provider"`
+}
+
+// ToInternalCredential converts a KiroShopAccountDetail to the upload format.
+func (d *KiroShopAccountDetail) ToInternalCredential() KiroInternalCredential {
+	return KiroInternalCredential{
+		Type:         "kiro",
+		AccessToken:  "",
+		RefreshToken: d.RefreshToken,
+		ExpiresAt:    "2020-01-01T00:00:00Z",
+		AuthMethod:   "idc",
+		Provider:     d.Provider,
+		Region:       d.Region,
+		ClientID:     d.ClientID,
+		ClientSecret: d.ClientSecret,
+		StartURL:     d.StartURL,
+		Email:        d.Email,
+	}
 }
 
 // --- Client ---
@@ -436,6 +491,268 @@ func FormatProductsStock(products []KiroShopProduct) string {
 		parts = append(parts, fmt.Sprintf("%d=%d", p.ID, p.Stock))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// processDelivery checks ban status for a single delivery and triggers replacement if needed.
+// Returns (hasBans, error). If server is non-empty and replacement succeeds, new accounts are uploaded.
+func processDelivery(ctx context.Context, ksClient *KiroShopClient, orderID int, delivery KiroShopDelivery, server, apiKey string) (bool, error) {
+	deliveryID := delivery.ID
+	oldAccountIDs := make([]int, len(delivery.AccountIDs))
+	copy(oldAccountIDs, delivery.AccountIDs)
+
+	banResp, err := ksClient.CheckBan(orderID, deliveryID)
+	if err != nil {
+		return false, fmt.Errorf("delivery %d: check ban failed: %w", deliveryID, err)
+	}
+
+	PrintBanCheckResults(banResp.Results)
+
+	bannedCount := 0
+	for _, r := range banResp.Results {
+		if r.Banned {
+			bannedCount++
+		}
+	}
+
+	if bannedCount == 0 {
+		return false, nil
+	}
+
+	// Banned accounts found — attempt replacement
+	now := time.Now().Format("2006-01-02 15:04:05")
+	fmt.Fprintf(os.Stderr, "[%s] Replacing %d banned account(s) for delivery %d...\n", now, bannedCount, deliveryID)
+
+	success, detail, err := ksClient.BatchReplaceBanned(orderID, deliveryID)
+	if err != nil {
+		return true, fmt.Errorf("delivery %d: replacement request failed: %w", deliveryID, err)
+	}
+
+	if !success {
+		fmt.Fprintf(os.Stderr, "[%s] Replacement failed for delivery %d: %s\n",
+			time.Now().Format("2006-01-02 15:04:05"), deliveryID, detail)
+		return true, nil
+	}
+
+	fmt.Fprintf(os.Stderr, "[%s] Replacement successful for delivery %d\n",
+		time.Now().Format("2006-01-02 15:04:05"), deliveryID)
+
+	// Upload new accounts if server is configured
+	if server != "" {
+		fmt.Fprintf(os.Stderr, "[%s] Fetching new account details...\n",
+			time.Now().Format("2006-01-02 15:04:05"))
+
+		newDetails, err := identifyNewAccountDetails(ksClient, orderID, deliveryID, oldAccountIDs)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[%s] Warning: could not identify new accounts: %v\n",
+				time.Now().Format("2006-01-02 15:04:05"), err)
+			return true, nil
+		}
+
+		fmt.Fprintf(os.Stderr, "[%s] Found %d new account(s)\n",
+			time.Now().Format("2006-01-02 15:04:05"), len(newDetails))
+
+		uploadNewAccountDetails(orderID, deliveryID, newDetails, server, apiKey)
+	}
+
+	return true, nil
+}
+
+// processAllDeliveries iterates over all deliveries in an order and processes each one.
+// Returns (anyBans, error). Errors from individual deliveries are logged but don't halt processing.
+func ProcessAllDeliveries(ctx context.Context, ksClient *KiroShopClient, order *KiroShopOrder, server, apiKey string) (bool, error) {
+	if len(order.Deliveries) == 0 {
+		fmt.Fprintf(os.Stderr, "[%s] Order %d has no deliveries\n",
+			time.Now().Format("2006-01-02 15:04:05"), order.ID)
+		return false, nil
+	}
+
+	anyBans := false
+	withBans := 0
+	clean := 0
+
+	for _, delivery := range order.Deliveries {
+		select {
+		case <-ctx.Done():
+			return anyBans, nil
+		default:
+		}
+
+		fmt.Fprintf(os.Stderr, "[%s] Processing delivery %d (%d accounts)...\n",
+			time.Now().Format("2006-01-02 15:04:05"), delivery.ID, len(delivery.AccountIDs))
+
+		hasBans, err := processDelivery(ctx, ksClient, order.ID, delivery, server, apiKey)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[%s] Error: %v\n",
+				time.Now().Format("2006-01-02 15:04:05"), err)
+		}
+
+		if hasBans {
+			anyBans = true
+			withBans++
+		} else {
+			clean++
+		}
+	}
+
+	fmt.Fprintf(os.Stderr, "[%s] Summary: %d deliveries processed, %d with bans, %d clean\n",
+		time.Now().Format("2006-01-02 15:04:05"), len(order.Deliveries), withBans, clean)
+
+	return anyBans, nil
+}
+
+// identifyNewAccountDetails re-fetches the order after replacement and returns details
+// for accounts that weren't in the original delivery (i.e., the replacement accounts).
+func identifyNewAccountDetails(ksClient *KiroShopClient, orderID, deliveryID int, oldAccountIDs []int) ([]*KiroShopAccountDetail, error) {
+	order, err := ksClient.GetOrder(orderID)
+	if err != nil {
+		return nil, fmt.Errorf("re-fetching order %d: %w", orderID, err)
+	}
+
+	var newDelivery *KiroShopDelivery
+	for i := range order.Deliveries {
+		if order.Deliveries[i].ID == deliveryID {
+			newDelivery = &order.Deliveries[i]
+			break
+		}
+	}
+	if newDelivery == nil {
+		return nil, fmt.Errorf("delivery %d not found in order %d after replacement", deliveryID, orderID)
+	}
+
+	oldSet := make(map[int]struct{}, len(oldAccountIDs))
+	for _, id := range oldAccountIDs {
+		oldSet[id] = struct{}{}
+	}
+
+	// Build a lookup from account_data by ID
+	accountDataMap := make(map[int]*KiroShopDeliveryAccount, len(newDelivery.AccountData))
+	for i := range newDelivery.AccountData {
+		accountDataMap[newDelivery.AccountData[i].ID] = &newDelivery.AccountData[i]
+	}
+
+	var details []*KiroShopAccountDetail
+	for _, id := range newDelivery.AccountIDs {
+		if _, exists := oldSet[id]; exists {
+			continue
+		}
+		if acctData, ok := accountDataMap[id]; ok {
+			details = append(details, acctData.ToAccountDetail())
+		} else {
+			fmt.Fprintf(os.Stderr, "[%s] Warning: new account %d not found in delivery account_data\n",
+				time.Now().Format("2006-01-02 15:04:05"), id)
+		}
+	}
+
+	return details, nil
+}
+
+// generateKiroShopUploadName creates a filename for uploading a replaced account.
+func generateKiroShopUploadName(orderID, deliveryID int, email string) string {
+	return fmt.Sprintf("kiro-%d-%d-%s.json", orderID, deliveryID, sanitizeForFilename(email))
+}
+
+// uploadNewAccountDetails uploads pre-fetched account details to the management server.
+func uploadNewAccountDetails(orderID, deliveryID int, details []*KiroShopAccountDetail, server, apiKey string) {
+	for _, detail := range details {
+		cred := detail.ToInternalCredential()
+		fileName := generateKiroShopUploadName(orderID, deliveryID, detail.Email)
+
+		fmt.Fprintf(os.Stderr, "[%s] Uploading %s to %s...\n",
+			time.Now().Format("2006-01-02 15:04:05"), fileName, server)
+
+		if err := UploadKiroCredential(server, apiKey, fileName, cred); err != nil {
+			fmt.Fprintf(os.Stderr, "[%s] Upload failed for %s: %v\n",
+				time.Now().Format("2006-01-02 15:04:05"), fileName, err)
+			continue
+		}
+
+		fmt.Fprintf(os.Stderr, "[%s] Upload successful: %s\n",
+			time.Now().Format("2006-01-02 15:04:05"), fileName)
+	}
+}
+
+// RunKiroShopBanMonitorLoop continuously monitors deliveries for banned accounts and triggers replacement.
+// It first checks product stock — if no stock is available, it skips ban checks and waits stockInterval.
+// When stock is available and no bans are found, it waits checkInterval before re-checking.
+// When bans are found (and replacement attempted), it waits stockInterval before the next cycle.
+func RunKiroShopBanMonitorLoop(ctx context.Context, ksClient *KiroShopClient, order *KiroShopOrder, server, apiKey string, checkInterval, stockInterval time.Duration, productID int) error {
+	startTime := time.Now()
+	cycleCount := 0
+
+	for {
+		// Re-authenticate if token is expiring soon
+		if ksClient.IsTokenExpiringSoon() {
+			fmt.Fprintf(os.Stderr, "[%s] Token expiring, re-authenticating...\n",
+				time.Now().Format("2006-01-02 15:04:05"))
+			if err := ksClient.Login(); err != nil {
+				fmt.Fprintf(os.Stderr, "[%s] Re-auth failed: %v\n",
+					time.Now().Format("2006-01-02 15:04:05"), err)
+			} else {
+				fmt.Fprintf(os.Stderr, "[%s] Re-authenticated successfully\n",
+					time.Now().Format("2006-01-02 15:04:05"))
+			}
+		}
+
+		cycleCount++
+
+		// Step 1: Check product stock before doing anything else
+		products, err := ksClient.GetProducts()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[%s] Error fetching products: %v\n",
+				time.Now().Format("2006-01-02 15:04:05"), err)
+			// Wait and retry on error
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(stockInterval):
+				continue
+			}
+		}
+
+		stock := FindProductStock(products, productID)
+		allStocks := FormatProductsStock(products)
+
+		if stock <= 0 {
+			fmt.Fprintf(os.Stderr, "[%s] No stock for product %d (stock=%d, all: %s). Waiting %s...\n",
+				time.Now().Format("2006-01-02 15:04:05"), productID, stock, allStocks, stockInterval)
+			select {
+			case <-ctx.Done():
+				elapsed := time.Since(startTime).Truncate(time.Second)
+				fmt.Fprintf(os.Stderr, "[%s] Interrupted. Summary: %d cycles over %s\n",
+					time.Now().Format("2006-01-02 15:04:05"), cycleCount, elapsed)
+				return nil
+			case <-time.After(stockInterval):
+				continue
+			}
+		}
+
+		fmt.Fprintf(os.Stderr, "[%s] Stock available for product %d (stock=%d). Checking bans...\n",
+			time.Now().Format("2006-01-02 15:04:05"), productID, stock)
+
+		// Step 2: Stock available — proceed to ban check and replacement
+		anyBans, _ := ProcessAllDeliveries(ctx, ksClient, order, server, apiKey)
+
+		var waitDuration time.Duration
+		if anyBans {
+			waitDuration = stockInterval
+			fmt.Fprintf(os.Stderr, "[%s] Bans detected, rechecking in %s...\n",
+				time.Now().Format("2006-01-02 15:04:05"), waitDuration)
+		} else {
+			waitDuration = checkInterval
+			fmt.Fprintf(os.Stderr, "[%s] No banned accounts in any delivery. Rechecking in %s...\n",
+				time.Now().Format("2006-01-02 15:04:05"), waitDuration)
+		}
+
+		select {
+		case <-ctx.Done():
+			elapsed := time.Since(startTime).Truncate(time.Second)
+			fmt.Fprintf(os.Stderr, "[%s] Interrupted. Summary: %d cycles over %s\n",
+				time.Now().Format("2006-01-02 15:04:05"), cycleCount, elapsed)
+			return nil
+		case <-time.After(waitDuration):
+			// Continue to next cycle
+		}
+	}
 }
 
 // RunKiroShopPollingLoop polls for stock and triggers replacement when available.
