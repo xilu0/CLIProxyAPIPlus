@@ -233,14 +233,12 @@ func runUploadKiroAccountManager(cfg client.Config) error {
 		data []byte
 		err  error
 	)
-	var sourceBaseName string
 	if uploadKiroFileFlag != "" {
 		resolvedPath := client.ResolvePath(uploadKiroFileFlag)
 		data, err = os.ReadFile(resolvedPath)
 		if err != nil {
 			return fmt.Errorf("reading file: %w", err)
 		}
-		sourceBaseName = filepath.Base(resolvedPath)
 	} else {
 		data, err = client.ReadKiroInputFromStdin()
 		if err != nil {
@@ -261,9 +259,6 @@ func runUploadKiroAccountManager(cfg client.Config) error {
 	for i, ext := range creds {
 		internal := client.ConvertKiroCredential(ext)
 		fileName := uploadKiroNameFlag
-		if fileName == "" && sourceBaseName != "" {
-			fileName = sourceBaseName
-		}
 		if fileName == "" {
 			fileName = client.GenerateKiroFileName(ext, i)
 		}
