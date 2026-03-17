@@ -56,6 +56,9 @@ func (h *Handler) GetKiroUsage(c *gin.Context) {
 
 		accessToken, _ := auth.Metadata["access_token"].(string)
 		email, _ := auth.Metadata["email"].(string)
+		clientID, _ := auth.Metadata["client_id"].(string)
+		refreshToken, _ := auth.Metadata["refresh_token"].(string)
+		profileArn, _ := auth.Metadata["profile_arn"].(string)
 
 		name := strings.TrimSpace(auth.FileName)
 		if name == "" {
@@ -72,7 +75,7 @@ func (h *Handler) GetKiroUsage(c *gin.Context) {
 		}
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
-		resp, err := cwClient.GetUsageLimits(ctx, accessToken)
+		resp, err := cwClient.GetUsageLimits(ctx, accessToken, clientID, refreshToken, profileArn)
 		cancel()
 
 		if err != nil {

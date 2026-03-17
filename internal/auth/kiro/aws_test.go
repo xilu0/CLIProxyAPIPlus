@@ -3,7 +3,6 @@ package kiro
 import (
 	"encoding/base64"
 	"encoding/json"
-	"regexp"
 	"strings"
 	"testing"
 )

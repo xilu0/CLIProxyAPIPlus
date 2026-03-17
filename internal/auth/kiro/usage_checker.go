@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/router-for-me/CLIProxyAPI/v6/internal/config"
@@ -217,7 +218,7 @@ func (c *UsageChecker) FetchProfileArn(ctx context.Context, accessToken string) 
 		return ""
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, strings.NewReader(string(jsonBody)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, GetKiroAPIEndpoint(""), strings.NewReader(string(jsonBody)))
 	if err != nil {
 		return ""
 	}
